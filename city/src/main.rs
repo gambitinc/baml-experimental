@@ -82,6 +82,8 @@ struct Summary {
     loop_fail: usize,
     http_ok: usize,
     http_fail: usize,
+    http_static_ok: usize,
+    http_static_fail: usize,
     skipped: usize,
     copied_as_is: usize,
 }
@@ -241,6 +243,23 @@ fn main() -> Result<()> {
                     &mut report,
                 )?;
             }
+            Mode2::HttpStatic { func_name, sdk } => {
+                if cli.verbose {
+                    eprintln!("    (sdk detected: {})", sdk);
+                }
+                run_one(
+                    &cli,
+                    &tower_bin,
+                    path,
+                    &baml_path,
+                    "http-static",
+                    func_name,
+                    None,
+                    None,
+                    rel,
+                    &mut report,
+                )?;
+            }
         }
     }
 
@@ -331,6 +350,8 @@ fn bump(s: &mut Summary, mode: &str, success: bool) {
         ("loop", false) => s.loop_fail += 1,
         ("http", true) => s.http_ok += 1,
         ("http", false) => s.http_fail += 1,
+        ("http-static", true) => s.http_static_ok += 1,
+        ("http-static", false) => s.http_static_fail += 1,
         _ => {}
     }
 }
@@ -347,6 +368,7 @@ fn print_summary(report: &RunReport) {
     println!("  string:       {} ok / {} fail", s.string_ok, s.string_fail);
     println!("  loop:         {} ok / {} fail", s.loop_ok, s.loop_fail);
     println!("  http:         {} ok / {} fail", s.http_ok, s.http_fail);
+    println!("  http-static:  {} ok / {} fail", s.http_static_ok, s.http_static_fail);
     println!("  skipped:      {}", s.skipped);
     println!("non-py copied:  {}", s.copied_as_is);
     let _ = anyhow!("ok");

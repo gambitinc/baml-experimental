@@ -3,6 +3,7 @@
 
 pub mod arithmetic;
 pub mod http;
+pub mod http_static;
 pub mod loop_;
 pub mod string_concat;
 

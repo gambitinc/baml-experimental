@@ -100,6 +100,47 @@ Python source:
 ```
 "##;
 
+pub const HTTP_STATIC_TASK: &str = r##"# Task: HTTP transpilation (openai SDK, statically verified)
+
+The Python function `{PY_FUNC}({PY_PARAMS})` calls OpenAI via the `openai`
+Python SDK (`openai.OpenAI(...).chat.completions.create(...)`). Your BAML
+must construct a chat-completions request whose method, URL, required
+headers, and canonical JSON body are byte-identical to what the SDK emits.
+
+The verifier is PURE STATIC: it never executes the Python, it reads
+the SDK call's kwargs directly from the AST. That means your BAML's
+`prompt` block must produce exactly the same `messages` array the
+Python's `messages=[...]` kwarg specifies.
+
+Output a BAML file with:
+
+1. A `client<llm>` block. Provider `openai`, `model` matching the Python's
+   `model=...` kwarg exactly, `temperature` matching if set, and
+   `api_key env.OPENAI_API_KEY`.
+
+2. A `function {BAML_FUNC}({PY_PARAMS}: string) -> string` block.
+
+3. Inside the function, a `prompt #" ... "#` block that uses role markers
+   to reproduce the Python's messages list:
+
+       {{{{ _.role("system") }}}}
+       <system message text, VERBATIM from the Python>
+       {{{{ _.role("user") }}}}
+       {{{{ {PY_PARAMS} }}}}
+
+4. Return type `string`. An enum return would cause BAML to emit
+   `response_format` fields that the openai SDK call doesn't have.
+
+Match every piece of the system prompt's text exactly (whitespace,
+punctuation, everything). The verifier compares canonical JSON
+byte-for-byte.
+
+Python source:
+```python
+{SOURCE}
+```
+"##;
+
 pub fn build(task: &str, py_func: &str, py_params: &[String], baml_func: &str, source: &str) -> String {
     let task_filled = task
         .replace("{PY_FUNC}", py_func)

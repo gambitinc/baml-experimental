@@ -68,6 +68,13 @@ struct Cli {
     /// Write full JSON log of every attempt.
     #[arg(long)]
     log: Option<PathBuf>,
+
+    /// Skip LLM generation and verify a pre-existing BAML candidate. Useful
+    /// for rigor testing a verifier against hand-crafted BAML, or for
+    /// re-verifying a previously-accepted translation without spending
+    /// another candidate.
+    #[arg(long)]
+    candidate: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, ValueEnum)]
@@ -76,6 +83,7 @@ enum Mode2 {
     Loop,
     String,
     Http,
+    HttpStatic,
 }
 
 // ---------------------------------------------------------------------------
@@ -255,6 +263,9 @@ fn run_verifier(
         Mode2::Http => {
             verify::http::prove(python_path, baml_path, py_func, baml_func, params)
         }
+        Mode2::HttpStatic => {
+            verify::http_static::prove(python_path, baml_path, py_func, baml_func, params)
+        }
     }
 }
 
@@ -278,6 +289,7 @@ fn main() -> Result<()> {
         Mode2::Loop => prompts::LOOP_TASK,
         Mode2::String => prompts::STRING_TASK,
         Mode2::Http => prompts::HTTP_TASK,
+        Mode2::HttpStatic => prompts::HTTP_STATIC_TASK,
     };
     let source = std::fs::read_to_string(&cli.python_file)?;
     let prompt = prompts::build(task, &sig.name, &sig.params, &baml_func, &source);
@@ -297,6 +309,60 @@ fn main() -> Result<()> {
     };
     let mut accepted_code: Option<String> = None;
 
+    // --candidate bypass: verify a user-supplied BAML file, no LLM.
+    if let Some(cand_path) = cli.candidate.as_ref() {
+        if cli.verbose {
+            eprintln!("[candidate] bypassing LLM; verifying {}", cand_path.display());
+        }
+        let code = std::fs::read_to_string(cand_path)
+            .with_context(|| format!("reading candidate {}", cand_path.display()))?;
+        let (compiles, msg) = compile_check(&code, &workdir)?;
+        if !compiles {
+            log.attempts.push(AttemptRecord {
+                attempt: 1,
+                gen_time_s: 0.0,
+                verdict: "compile_failed".into(),
+                compiles: Some(false),
+                compile_output: Some(msg.chars().take(500).collect()),
+                verify_report: None,
+            });
+            if cli.verbose {
+                eprintln!("✗ candidate does not compile: {}", msg.lines().next().unwrap_or(""));
+            }
+        } else {
+            let baml_path = workdir.join("candidate.baml");
+            let (proven, report) = run_verifier(
+                &cli.mode,
+                &cli.python_file,
+                &baml_path,
+                &sig.name,
+                &baml_func,
+                &sig.params,
+                &cli.pre,
+                cli.spec.as_deref(),
+            )?;
+            let verdict = report.verdict.clone();
+            log.attempts.push(AttemptRecord {
+                attempt: 1,
+                gen_time_s: 0.0,
+                verdict: verdict.clone(),
+                compiles: Some(true),
+                compile_output: None,
+                verify_report: Some(report),
+            });
+            if proven {
+                log.success = true;
+                log.winning_attempt = Some(1);
+                accepted_code = Some(code);
+                if cli.verbose {
+                    eprintln!("✓ candidate verified: {}", verdict);
+                }
+            } else if cli.verbose {
+                eprintln!("✗ candidate rejected: {}", verdict);
+            }
+        }
+    } else {
+    // Normal path: iterate LLM candidates until one verifies or we run out.
     for i in 1..=cli.candidates {
         if cli.verbose {
             eprintln!(
@@ -405,6 +471,7 @@ fn main() -> Result<()> {
             eprintln!("  -> rejected: {}", verdict);
         }
     }
+    }  // end else branch (normal LLM path)
 
     if let Some(log_path) = &cli.log {
         if let Some(parent) = log_path.parent() {

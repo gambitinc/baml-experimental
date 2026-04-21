@@ -40,6 +40,12 @@ pub enum Mode2 {
     Http {
         func_name: String,
     },
+    /// openai / anthropic / litellm SDK usage; verified via tower's
+    /// pure-static AST-based proof (http_static mode).
+    HttpStatic {
+        func_name: String,
+        sdk: String,
+    },
     Skip {
         reason: String,
     },
@@ -83,7 +89,16 @@ pub fn classify(source: &str) -> Result<Mode2> {
         }
     }
 
-    // Case B: HTTP-shaped body (http.client.HTTPSConnection + .request("POST", ...))
+    // Case B1: LLM SDK call (openai / anthropic / litellm). Match before
+    // the raw-HTTP case because SDK candidates shouldn't fall through to
+    // runtime monkey-patching.
+    if let Some(sdk) = detect_llm_sdk(&effective_body) {
+        if has_str_params(func) {
+            return Ok(Mode2::HttpStatic { func_name, sdk });
+        }
+    }
+
+    // Case B2: raw HTTP-shaped body (http.client.HTTPSConnection + .request("POST", ...))
     // Match this BEFORE loop shape because a single-loop POST call isn't
     // what we mean by "loop" mode.
     if has_http_shape(&effective_body) && params_are_single_string(func) {
@@ -119,6 +134,90 @@ fn params_are_single_string(func: &ast::StmtFunctionDef) -> bool {
         Some(Expr::Name(n)) => n.id.as_str() == "str",
         _ => false,
     }
+}
+
+/// True iff every function parameter is annotated as `str`. Looser than
+/// `params_are_single_string` — multi-param SDK calls are fine.
+fn has_str_params(func: &ast::StmtFunctionDef) -> bool {
+    if func.args.args.is_empty() {
+        return false;
+    }
+    for arg in func.args.args.iter() {
+        match arg.def.annotation.as_deref() {
+            Some(Expr::Name(n)) if n.id.as_str() == "str" => {}
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// Scan body for known LLM SDK call patterns. Returns the SDK name if
+/// matched; None otherwise. Currently recognizes:
+///   - openai      → `<x>.chat.completions.create(...)`
+///   - anthropic   → `<x>.messages.create(...)`
+///   - litellm     → `litellm.completion(...)`
+fn detect_llm_sdk(body: &[&Stmt]) -> Option<String> {
+    let mut sdk: Option<String> = None;
+    for stmt in body {
+        walk_stmt(stmt, &mut |expr| {
+            if sdk.is_some() {
+                return;
+            }
+            if let Expr::Call(call) = expr {
+                // openai: <x>.chat.completions.create
+                if attr_chain_ends_with(&call.func, &["chat", "completions", "create"]) {
+                    sdk = Some("openai".into());
+                    return;
+                }
+                // anthropic: <x>.messages.create
+                if attr_chain_ends_with(&call.func, &["messages", "create"]) {
+                    sdk = Some("anthropic".into());
+                    return;
+                }
+                // litellm: litellm.completion(...)
+                if name_chain_equals(&call.func, &["litellm", "completion"]) {
+                    sdk = Some("litellm".into());
+                    return;
+                }
+            }
+        });
+        if sdk.is_some() {
+            break;
+        }
+    }
+    sdk
+}
+
+fn attr_chain_ends_with(func: &Expr, segments: &[&str]) -> bool {
+    let mut cur = func;
+    for seg in segments.iter().rev() {
+        let Expr::Attribute(a) = cur else { return false; };
+        if a.attr.as_str() != *seg {
+            return false;
+        }
+        cur = a.value.as_ref();
+    }
+    true
+}
+
+fn name_chain_equals(func: &Expr, segments: &[&str]) -> bool {
+    let mut got: Vec<&str> = Vec::new();
+    let mut cur = func;
+    loop {
+        match cur {
+            Expr::Attribute(a) => {
+                got.push(a.attr.as_str());
+                cur = a.value.as_ref();
+            }
+            Expr::Name(n) => {
+                got.push(n.id.as_str());
+                break;
+            }
+            _ => return false,
+        }
+    }
+    got.reverse();
+    got == segments
 }
 
 /// True iff the function body contains both a `http.client.HTTPSConnection(...)`
