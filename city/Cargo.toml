@@ -1,0 +1,21 @@
+[package]
+name = "city"
+version = "0.1.0"
+edition = "2021"
+description = "Transpile a Python codebase to BAML using tower"
+
+[[bin]]
+name = "city"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+rustpython-parser = "0.4"
+walkdir = "2"
+regex = "1"
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"

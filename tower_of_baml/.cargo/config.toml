@@ -1,0 +1,5 @@
+[env]
+BINDGEN_EXTRA_CLANG_ARGS = "-I/opt/homebrew/Cellar/z3/4.15.4/include"
+
+[build]
+rustflags = ["-L/opt/homebrew/Cellar/z3/4.15.4/lib"]

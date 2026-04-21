@@ -188,3 +188,11 @@ rpi/
 
 # Riptide artifacts (cloud-synced)
 .humanlayer/tasks/
+
+# tower + city — runtime artifacts
+# (target/ is already covered above, which catches tower_of_baml/target/
+# and city/target/ build output. These are the scratch files the tools
+# write at runtime.)
+**/.tower_tmp/
+**/.verify_tmp/
+**/.city_report.json

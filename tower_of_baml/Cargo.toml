@@ -1,0 +1,21 @@
+[package]
+name = "tower_of_baml"
+version = "0.1.0"
+edition = "2021"
+description = "Transpile Python to BAML and verify equivalence with Z3"
+
+[[bin]]
+name = "tower"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+z3 = "0.12"
+rustpython-parser = "0.4"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+
+[profile.release]
+lto = "thin"

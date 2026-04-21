@@ -1,0 +1,151 @@
+name: tower release
+
+on:
+  push:
+    tags:
+      - "tower-v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (e.g. tower-v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-14
+            bash: brew install z3 pkg-config
+          - target: x86_64-apple-darwin
+            os: macos-13
+            bash: brew install z3 pkg-config
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+            bash: sudo apt-get update && sudo apt-get install -y libz3-dev pkg-config
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system deps
+        run: ${{ matrix.bash }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      - name: Cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            tower_of_baml/target
+            city/target
+          key: ${{ matrix.target }}-cargo-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: |
+            ${{ matrix.target }}-cargo-
+
+      - name: Build tower
+        working-directory: tower_of_baml
+        run: cargo build --release --target ${{ matrix.target }}
+        env:
+          # macOS only — bindgen can't find z3.h without this.
+          BINDGEN_EXTRA_CLANG_ARGS: ${{ startsWith(matrix.os, 'macos') && '-I/opt/homebrew/include -I/usr/local/include' || '' }}
+
+      - name: Build city
+        working-directory: city
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Stage release bundle
+        shell: bash
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          BUNDLE="tower-${TAG}-${TARGET}"
+          mkdir -p "dist/$BUNDLE/bin" "dist/$BUNDLE/examples" "dist/$BUNDLE/docs"
+          cp tower_of_baml/target/${TARGET}/release/tower    "dist/$BUNDLE/bin/"
+          cp city/target/${TARGET}/release/city              "dist/$BUNDLE/bin/"
+          cp tower_of_baml/baml_reference.md                 "dist/$BUNDLE/"
+          cp tower_of_baml/README.md                         "dist/$BUNDLE/docs/TOWER.md"
+          cp tower_of_baml/docs/ARCHITECTURE.md              "dist/$BUNDLE/docs/TOWER_ARCHITECTURE.md"
+          cp city/README.md                                  "dist/$BUNDLE/docs/CITY.md"
+          cp city/docs/ARCHITECTURE.md                       "dist/$BUNDLE/docs/CITY_ARCHITECTURE.md"
+          cp -R tower_of_baml/examples/*                     "dist/$BUNDLE/examples/" 2>/dev/null || true
+          cp -R tower_of_baml/tests/sample_codebase          "dist/$BUNDLE/examples/sample_codebase"
+          cp install.sh                                      "dist/$BUNDLE/" 2>/dev/null || true
+          (cd dist && tar czf "$BUNDLE.tar.gz" "$BUNDLE")
+          echo "BUNDLE_PATH=dist/$BUNDLE.tar.gz" >> "$GITHUB_ENV"
+          ls -la dist/
+
+      - name: Upload artifact (for inspection)
+        uses: actions/upload-artifact@v4
+        with:
+          name: tower-${{ matrix.target }}
+          path: ${{ env.BUNDLE_PATH }}
+          retention-days: 7
+
+  release:
+    name: publish github release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: List artifacts
+        run: find dist -type f | sort
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: ${{ github.event.inputs.tag || github.ref_name }}
+          draft: false
+          prerelease: ${{ contains(github.event.inputs.tag || github.ref_name, 'rc') || contains(github.event.inputs.tag || github.ref_name, 'beta') }}
+          body: |
+            ## `tower` + `city` — Python → BAML, verified via SMT
+
+            Pre-built binaries for this release:
+
+            | Platform | Target |
+            |---|---|
+            | macOS arm64 (Apple Silicon) | `aarch64-apple-darwin` |
+            | macOS x86_64 (Intel) | `x86_64-apple-darwin` |
+            | Linux x86_64 | `x86_64-unknown-linux-gnu` |
+
+            ### Install (macOS / Linux)
+
+            ```bash
+            curl -sSf https://raw.githubusercontent.com/${{ github.repository }}/${{ github.event.inputs.tag || github.ref_name }}/install.sh | bash
+            ```
+
+            Or download a tarball below and run `bin/tower` / `bin/city` directly.
+
+            ### Runtime dependencies
+
+            - `z3` (install: `brew install z3` on macOS, `apt install libz3-4` on Linux)
+            - `baml-cli` with the `run` subcommand ([upstream BAML](https://github.com/BoundaryML/baml))
+            - `claude` CLI, logged in via `claude auth login`
+
+            See `docs/TOWER.md` and `docs/CITY.md` in the tarball for usage,
+            and `docs/TOWER_ARCHITECTURE.md` / `docs/CITY_ARCHITECTURE.md`
+            for how the tools work internally.
+          files: dist/**/tower-*.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
