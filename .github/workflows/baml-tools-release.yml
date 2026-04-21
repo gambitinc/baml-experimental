@@ -28,12 +28,15 @@ jobs:
           - target: aarch64-apple-darwin
             os: macos-14
             bash: brew install z3 pkg-config
-          - target: x86_64-apple-darwin
-            os: macos-13
-            bash: brew install z3 pkg-config
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-22.04
             bash: sudo apt-get update && sudo apt-get install -y libz3-dev pkg-config
+        # Note: `x86_64-apple-darwin` (Intel Mac) is intentionally omitted.
+        # GitHub's free-tier `macos-13` runner pool is deprecated and can
+        # hang indefinitely waiting for a runner. Intel Mac users can
+        # `cargo install --git https://github.com/gambitinc/baml-experimental
+        # --branch <tag> tower city` as a source-build fallback until we
+        # move Intel to a paid `macos-13-large` runner or cross-compile.
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -129,8 +132,11 @@ jobs:
             | Platform | Target |
             |---|---|
             | macOS arm64 (Apple Silicon) | `aarch64-apple-darwin` |
-            | macOS x86_64 (Intel) | `x86_64-apple-darwin` |
             | Linux x86_64 | `x86_64-unknown-linux-gnu` |
+
+            Intel Mac isn't in the matrix (GitHub's free-tier `macos-13`
+            runner pool is deprecated). Build from source via `cargo build --release`
+            inside `tower_of_baml/` and `city/`.
 
             ### Install (macOS / Linux)
 

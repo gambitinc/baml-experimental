@@ -38,7 +38,11 @@ detect_target() {
     Darwin)
       case "$arch" in
         arm64|aarch64) echo "aarch64-apple-darwin" ;;
-        x86_64)        echo "x86_64-apple-darwin" ;;
+        x86_64) die "Intel Mac isn't in the release matrix yet. Build from source:
+  brew install z3 rust
+  git clone https://github.com/$REPO
+  cd baml-experimental/tower_of_baml && cargo build --release
+  cd ../city && cargo build --release" ;;
         *) die "unsupported macOS arch: $arch" ;;
       esac
       ;;
