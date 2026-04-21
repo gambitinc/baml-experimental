@@ -61,11 +61,11 @@ resolve_tag() {
   log "resolving latest tower-* release tag via GitHub API"
   local api="https://api.github.com/repos/$REPO/releases"
   local tag
-  # Pull the first release whose name matches tower-v*.
+  # Pull the first release whose name matches baml-tools-v*.
   tag=$(curl -sSf "$api" \
-    | grep -o '"tag_name":[[:space:]]*"tower-v[^"]*"' \
+    | grep -o '"tag_name":[[:space:]]*"baml-tools-v[^"]*"' \
     | head -1 \
-    | sed 's/.*"tower-v\([^"]*\)".*/tower-v\1/')
+    | sed 's/.*"baml-tools-v\([^"]*\)".*/baml-tools-v\1/')
   [ -n "$tag" ] || die "could not find a tower-* release"
   echo "$tag"
 }
@@ -100,7 +100,7 @@ main() {
   local target tag url tmpdir bundle
   target="$(detect_target)"
   tag="$(resolve_tag)"
-  bundle="tower-${tag}-${target}"
+  bundle="baml-tools-${tag}-${target}"
   url="https://github.com/$REPO/releases/download/$tag/$bundle.tar.gz"
 
   log "platform:       $target"

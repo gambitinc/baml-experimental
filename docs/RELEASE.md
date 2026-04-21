@@ -7,22 +7,22 @@ This document is for maintainers cutting a release of the `tower` and
 ## Overview
 
 Releases are produced by the GitHub Actions workflow at
-`.github/workflows/tower-release.yml`. Pushing a tag matching
-`tower-v*.*.*` triggers a matrix build across three platforms and
+`.github/workflows/baml-tools-release.yml`. Pushing a tag matching
+`baml-tools-v*.*.*` triggers a matrix build across three platforms and
 publishes a GitHub Release with tarballs attached.
 
 ```
-   git tag tower-v0.1.0
-   git push origin tower-v0.1.0
+   git tag baml-tools-v0.1.0
+   git push origin baml-tools-v0.1.0
       │
       ▼
-   GitHub Actions: .github/workflows/tower-release.yml
+   GitHub Actions: .github/workflows/baml-tools-release.yml
       ├─ build  aarch64-apple-darwin  (macos-14)
       ├─ build  x86_64-apple-darwin   (macos-13)
       └─ build  x86_64-unknown-linux-gnu  (ubuntu-22.04)
       │
       ▼
-   dist/tower-tower-v0.1.0-<target>.tar.gz  (one per platform)
+   dist/baml-tools-v0.1.0-<target>.tar.gz  (one per platform)
       │
       ▼
    softprops/action-gh-release — creates the GitHub Release
@@ -31,7 +31,7 @@ publishes a GitHub Release with tarballs attached.
 Each tarball contains:
 
 ```
-tower-tower-v0.1.0-<target>/
+baml-tools-v0.1.0-<target>/
 ├── bin/
 │   ├── tower
 │   └── city
@@ -92,12 +92,12 @@ All should print `✓ verified BAML written to ...` with `attempt 1/5`.
 
 ```bash
 git commit -am "release: tower + city v0.1.0"
-git tag tower-v0.1.0
-git push origin main tower-v0.1.0
+git tag baml-tools-v0.1.0
+git push origin main baml-tools-v0.1.0
 ```
 
 **Tag naming is important.** The workflow trigger is
-`refs/tags/tower-v*.*.*`, so a plain `v0.1.0` tag (which upstream BAML
+`refs/tags/baml-tools-v*.*.*`, so a plain `v0.1.0` tag (which upstream BAML
 uses) will not trigger our workflow and will not conflict with it.
 
 ### 5. Watch the CI run
@@ -117,24 +117,24 @@ If a build fails, common causes:
 After a failure, delete the tag, push a fix, re-tag:
 
 ```bash
-git tag -d tower-v0.1.0
-git push origin :refs/tags/tower-v0.1.0
+git tag -d baml-tools-v0.1.0
+git push origin :refs/tags/baml-tools-v0.1.0
 # ... fix ...
-git tag tower-v0.1.0
-git push origin tower-v0.1.0
+git tag baml-tools-v0.1.0
+git push origin baml-tools-v0.1.0
 ```
 
 ### 6. Verify the release
 
 Once CI finishes, the release appears at
-`github.com/<owner>/baml-experimental/releases/tag/tower-v0.1.0`.
+`github.com/<owner>/baml-experimental/releases/tag/baml-tools-v0.1.0`.
 
 Smoke-test the install script end-to-end:
 
 ```bash
 # on a fresh machine or clean shell
-curl -sSf https://raw.githubusercontent.com/<owner>/baml-experimental/tower-v0.1.0/install.sh \
-    | TAG=tower-v0.1.0 bash
+curl -sSf https://raw.githubusercontent.com/<owner>/baml-experimental/baml-tools-v0.1.0/install.sh \
+    | TAG=baml-tools-v0.1.0 bash
 tower --help
 city --help
 ```
@@ -148,8 +148,8 @@ city ~/.local/share/tower/examples/sample_codebase /tmp/post-install -v
 
 ## Prereleases
 
-For release candidates or betas, tag with `tower-v0.1.0-rc.1` or
-`tower-v0.1.0-beta.1`. The workflow's `prerelease` flag is auto-set
+For release candidates or betas, tag with `baml-tools-v0.1.0-rc.1` or
+`baml-tools-v0.1.0-beta.1`. The workflow's `prerelease` flag is auto-set
 to true when the tag contains `rc` or `beta`, so it won't be marked as
 "latest" in GitHub's UI.
 
@@ -183,9 +183,9 @@ active decision, not an oversight.
 ## Why the tag prefix?
 
 The upstream [BAML repo](https://github.com/BoundaryML/baml) uses bare
-`v*.*.*` tags for its own releases. Our `tower-v*.*.*` prefix ensures:
+`v*.*.*` tags for its own releases. Our `baml-tools-v*.*.*` prefix ensures:
 
-1. Our workflow only fires for tower releases.
+1. Our workflow only fires for baml-tools releases.
 2. Pulling upstream tags doesn't accidentally re-trigger our build.
 3. Users can see at a glance which tags are which tool.
 

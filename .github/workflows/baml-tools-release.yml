@@ -1,13 +1,17 @@
-name: tower release
+name: baml-tools release
+
+# Release workflow for tower + city (shipped as a pair). Triggered by
+# tags of the form `baml-tools-v*.*.*` so it doesn't collide with
+# upstream BAML's own `v*` release tags.
 
 on:
   push:
     tags:
-      - "tower-v*.*.*"
+      - "baml-tools-v*.*.*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to release (e.g. tower-v0.1.0)"
+        description: "Tag to release (e.g. baml-tools-v0.1.0)"
         required: true
         type: string
 
@@ -59,7 +63,6 @@ jobs:
         working-directory: tower_of_baml
         run: cargo build --release --target ${{ matrix.target }}
         env:
-          # macOS only — bindgen can't find z3.h without this.
           BINDGEN_EXTRA_CLANG_ARGS: ${{ startsWith(matrix.os, 'macos') && '-I/opt/homebrew/include -I/usr/local/include' || '' }}
 
       - name: Build city
@@ -73,7 +76,7 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          BUNDLE="tower-${TAG}-${TARGET}"
+          BUNDLE="baml-tools-${TAG}-${TARGET}"
           mkdir -p "dist/$BUNDLE/bin" "dist/$BUNDLE/examples" "dist/$BUNDLE/docs"
           cp tower_of_baml/target/${TARGET}/release/tower    "dist/$BUNDLE/bin/"
           cp city/target/${TARGET}/release/city              "dist/$BUNDLE/bin/"
@@ -92,7 +95,7 @@ jobs:
       - name: Upload artifact (for inspection)
         uses: actions/upload-artifact@v4
         with:
-          name: tower-${{ matrix.target }}
+          name: baml-tools-${{ matrix.target }}
           path: ${{ env.BUNDLE_PATH }}
           retention-days: 7
 
@@ -146,6 +149,6 @@ jobs:
             See `docs/TOWER.md` and `docs/CITY.md` in the tarball for usage,
             and `docs/TOWER_ARCHITECTURE.md` / `docs/CITY_ARCHITECTURE.md`
             for how the tools work internally.
-          files: dist/**/tower-*.tar.gz
+          files: dist/**/baml-tools-*.tar.gz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
